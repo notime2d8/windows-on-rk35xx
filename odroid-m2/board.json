@@ -1,0 +1,47 @@
+{
+  "name": "ODROID-M2",
+  "account": "Odroid",
+  "computer": "ODROID-M2",
+  "leave_out": [
+    "if_re",
+    "es8323",
+    "rk3xsaradc",
+    "dwmshcsdio",
+    "rtw88win",
+    "rtkh5bt"
+  ],
+  "packages": [
+    {
+      "name": "dwc_eqos",
+      "stage": "offline",
+      "order": 80,
+      "inf": "dwc_eqos.inf",
+      "hwids": [
+        "ACPI\\RKCP6543"
+      ],
+      "version": "1.0.0.1",
+      "origin": "our build of the driver tree (woa-rockchip, branch vita-nova): build.py odroid-m2",
+      "why": "the RK3588's own Ethernet",
+      "licences": [
+        "licenses/GPL-2.0.txt",
+        "licenses/dwc_eqos-MIT.txt",
+        "licenses/dwc_eqos-LICENSING.txt"
+      ]
+    },
+    {
+      "name": "es8316",
+      "stage": "offline",
+      "order": 100,
+      "inf": "es8316.inf",
+      "hwids": [
+        "ACPI\\ESSX8316"
+      ],
+      "version": "1.0.0.1",
+      "origin": "our driver (Notime2d8): build.py odroid-m2",
+      "why": "the headphone and microphone pins",
+      "licences": [
+        "licenses/es8316-LICENSE.txt"
+      ]
+    }
+  ]
+}

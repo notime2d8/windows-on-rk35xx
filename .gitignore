@@ -1,0 +1,11 @@
+/out/
+/*/iso/*
+!/*/iso/README.md
+/nova/firmware/
+/nova/packages/*
+/odroid-m2/firmware/
+/odroid-m2/packages/
+!/nova/packages/PACKAGES.md
+*.exe
+*.obj
+__pycache__/

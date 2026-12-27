@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  RG Vita Pro: Windows setup answer file (StageHardware.cmd copies it to W:\Windows\Panther\unattend.xml).
+  specialize: the Vita setup hooks (rotated setup pages, the Vita certificates trusted and the drivers installed
+  again, panel setup, and the VitaDisplayHold task that ends the first-run display hold if Vita-FirstLogon.ps1 did not;
+  see deploy-vita-sd.cmd :displayhold). r7c (December 4, 2026) dropped this pass when the OOBE settings were added: the Vita
+  certificate was never trusted and Mali's pnputil install failed ("root certificate which is not trusted").
+  oobeSystem: setup skips the privacy page with every choice off (ProtectYourPC 3), its Wi-Fi page
+  (Wi-Fi is set up at the desktop) and the Microsoft account pages, and makes the local administrator
+  account "Vita" with no password, signed in by itself once (December 21, 2026; before that Windows 11
+  Home asked for a Microsoft account unless "I don't have internet" was picked). The region and keyboard
+  pages stay. No password reminder is shown (user decision). BypassNRO=1 (deploy step 5)
+  stays as a fallback. The computer name must never be "VITA": Windows refuses an account named like
+  the computer (setup's own DESKTOP-xxxxxxx name is fine).
+-->
+<unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
+  <settings pass="specialize">
+    <component name="Microsoft-Windows-Deployment" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS">
+      <RunSynchronous>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>1</Order>
+          <Path>cmd.exe /d /c if exist "%WINDIR%\System32\VitaSetupDisplay.cmd" call "%WINDIR%\System32\VitaSetupDisplay.cmd"</Path>
+        </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>2</Order>
+          <Path>cmd.exe /d /c if exist "%SystemDrive%\VitaTools\VitaHardwareSetup.cmd" call "%SystemDrive%\VitaTools\VitaHardwareSetup.cmd"</Path>
+        </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>3</Order>
+          <Path>cmd.exe /d /c if exist "%SystemDrive%\VitaTools\Panel\VitaPanelSetup.cmd" call "%SystemDrive%\VitaTools\Panel\VitaPanelSetup.cmd"</Path>
+        </RunSynchronousCommand>
+        <RunSynchronousCommand wcm:action="add">
+          <Order>4</Order>
+          <Path>cmd.exe /d /c if exist "%SystemDrive%\VitaTools\Setup\Vita-FirstLogon.ps1" powershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File "%SystemDrive%\VitaTools\Setup\Vita-FirstLogon.ps1" -DisplayHold Register</Path>
+        </RunSynchronousCommand>
+      </RunSynchronous>
+    </component>
+  </settings>
+  <settings pass="oobeSystem">
+    <component name="Microsoft-Windows-Shell-Setup" processorArchitecture="arm64" publicKeyToken="31bf3856ad364e35" language="neutral" versionScope="nonSxS" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+      <OOBE>
+        <HideOnlineAccountScreens>true</HideOnlineAccountScreens>
+        <HideWirelessSetupInOOBE>true</HideWirelessSetupInOOBE>
+        <!-- 3: skip "Choose privacy settings for your device" with every choice off (location, find my
+             device, tailored experiences, advertising ID, inking; diagnostic data at the minimum Home allows).
+             VitaTune.ps1 turns location back on at the first sign-in: Wi-Fi network lists need it. -->
+        <ProtectYourPC>3</ProtectYourPC>
+      </OOBE>
+      <UserAccounts>
+        <LocalAccounts>
+          <LocalAccount wcm:action="add">
+            <Name>Vita</Name>
+            <DisplayName>Vita</DisplayName>
+            <Group>Administrators</Group>
+            <Password>
+              <Value></Value>
+              <PlainText>true</PlainText>
+            </Password>
+          </LocalAccount>
+        </LocalAccounts>
+      </UserAccounts>
+      <AutoLogon>
+        <Enabled>true</Enabled>
+        <Username>Vita</Username>
+        <LogonCount>1</LogonCount>
+        <Password>
+          <Value></Value>
+          <PlainText>true</PlainText>
+        </Password>
+      </AutoLogon>
+    </component>
+  </settings>
+</unattend>

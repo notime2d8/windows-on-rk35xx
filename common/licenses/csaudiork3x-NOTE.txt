@@ -1,0 +1,3 @@
+csaudiork3x: by CoolStar, based on a Microsoft audio sample. The source names
+no licence for this driver. Source: worproject/Rockchip-Windows-Drivers v0.2,
+drivers/audio/csaudiork3x.

@@ -1,0 +1,4 @@
+dwcsdhc: Copyright (c) Microsoft Corporation, Greg Garbern, Mario Balanica,
+with changes by gahingwoo. The source names no licence for this driver; the
+Microsoft sdhc sample it is based on is MIT. Source:
+gahingwoo/woa-rockchip 6e8299c, drivers/sd/dwcsdhc.
