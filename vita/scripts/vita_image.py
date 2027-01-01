@@ -118,7 +118,7 @@ def cmd_stage(a):
     copy_tree(REPO / 'image/VitaTools', stage / 'VitaTools')
     copy_tree(COMMON / 'tune', stage / 'VitaTools/Tune')
     put_ssh(stage / 'VitaTools/RemoteAccess', 'Vita', 'RG Vita Pro', 'C:\\VitaTools\\VitaSsh')
-    # Packages: VitaHardware/{Drivers,Services,Certs,VitaRotate.exe} and the
+    # Packages: VitaHardware/{Drivers,Services,Certs,VitaRotate.exe,novagpt.exe} and the
     # graphics package.
     hw = pk / 'VitaHardware'
     for need in ('Drivers', 'Certs', 'VitaRotate.exe'):
@@ -240,6 +240,9 @@ def cmd_card(a):
         files = work / 'winpe'
         fat_files(f'{a.winpe}@@{upe[0]["start"] * SECTOR}', files)
         copy_tree(a.stage, files)
+        disk_guid = str(uuid.uuid4()).upper()
+        if (files / 'VitaHardware/novagpt.exe').is_file():  # the deployment gives the disk IDs of its own
+            (files / 'VitaImageId.txt').write_bytes(f'{disk_guid}\r\n'.encode())
         update_boot_wim(files / 'sources/boot.wim', a.stage, work)
         region = work / 'region.img'
         with open(region, 'xb') as r:
@@ -302,7 +305,7 @@ def cmd_card(a):
         # first-lba 34, not 2048: when Windows rewrites the table (growing C:) it puts the entries at
         # first usable LBA - 32, so 2048 moved them to LBA 2016, inside the firmware area. With 34
         # they stay at LBA 2. The partitions keep their own 1 MiB aligned starts.
-        layout = (f'label: gpt\nlabel-id: {uuid.uuid4()}\nunit: sectors\nfirst-lba: 34\n\n'
+        layout = (f'label: gpt\nlabel-id: {disk_guid}\nunit: sectors\nfirst-lba: 34\n\n'
                   f'start={WINPE[0]}, size={WINPE[1]}, type={TYPE_DATA}, name="WINPE"\n'
                   f'start={ESP[0]}, size={ESP[1]}, type={TYPE_ESP}, name="Windows EFI"\n'
                   f'start={MSR[0]}, size={MSR[1]}, type={TYPE_MSR}, name="Microsoft Reserved"\n'

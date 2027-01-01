@@ -1,9 +1,9 @@
 /* SPDX-License-Identifier: BSD-2-Clause-Patent
  * Copyright (c) 2026, Notime2d8
  *
- * novagpt.exe <disk number> <image GUID>: gives a Nova card or eMMC its own
- * GUIDs (gpt.h).
- * Runs in WinPE from deploy-nova-sd.cmd, which restarts afterwards so that
+ * novagpt.exe <disk number> <image GUID>: gives a Nova or Vita card or eMMC
+ * its own GUIDs (gpt.h).
+ * Runs in WinPE from deploy-nova.cmd or deploy-vita-sd.cmd, which restarts afterwards so that
  * nothing keeps the old table. Exit code 0: new GUIDs; 10: it had its own
  * already; 100 + step: failed.
  */

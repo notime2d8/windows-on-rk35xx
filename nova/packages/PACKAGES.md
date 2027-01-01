@@ -11,7 +11,7 @@ Hashes and install order: `packages.json`. Our changes to other projects' driver
 | rk3xi2c | Offline | `ACPI\RKCP3001` I2C | 1.0.0.22 | our build of woa-rockchip |
 | pl330dma | Offline | `ACPI\ARMH0330` DMA | 1.1.0.3 | our build of woa-rockchip |
 | rkcp0d20-ehci | Offline | `ACPI\RKCP0D20` USB 2.0 | 1.0.166.0 | woa-rockchip, INF for inbox usbehci |
-| rkohci | Offline | `ACPI\RKCP0D21` USB 1.1 | 23.0.0.2 | our build of woa-rockchip |
+| rkohci | Offline | `ACPI\RKCP0D21` USB 1.1 | 23.0.0.3 | our build of woa-rockchip |
 | if_re | Offline | `PCI\VEN_10EC&DEV_8168` Ethernet | 1.0.0.5 | our build: coolstar if_re-win 2d2a45d + `patches/if_re-0001` to `0005` |
 | rk3xi2sbus | Offline | `ACPI\RKCP3003` I2S | 1.0.0.18 | our build of woa-rockchip: I2S and SPDIF, an ID for each output |
 | es8323 | Offline | `ACPI\ESSX8388` codec | 1.0.0.3 | our build of worproject + `patches/es8323-0001..0003`: headset microphone |
@@ -25,7 +25,7 @@ Hashes and install order: `packages.json`. Our changes to other projects' driver
 | novausbcpd | Desktop | `ACPI\RKCP302D` USB-C | 1.0.0.8 | our driver; starts at Level 2, everything on |
 | rkclock | Desktop | `ACPI\RKCP0C10` GPU and NPU speed | 1.0.0.13 | our driver; comes with the RK3588 Control and Pin Control apps |
 | rk806pwrkey | Desktop | `ACPI\RKCP806C` power button | 1.0.0.17 | our build of woa-rockchip |
-| maliwddm | Desktop | `ACPI\RKCP7410` GPU, display | 21.55.0.93 | our build of wddm-mali; Direct3D 9 to 12, OpenGL, Vulkan, OpenCL. malid3d12_*.dll: vkd3d-proton, LGPL-2.1 (licenses/), our branch malid3d12 |
+| maliwddm | Desktop | `ACPI\RKCP7410` GPU, display | 21.55.0.95 | our build of wddm-mali; Direct3D 9 to 12, OpenGL, Vulkan, OpenCL. malid3d12_*.dll: vkd3d-proton, LGPL-2.1 (licenses/), our branch malid3d12 |
 | vdpu383 | Desktop | `ACPI\RKCP0381`, `RKCP0981` video | 23.0.0.5 | our build of woa-rockchip |
 | rkvenc | Desktop | `ACPI\RKCP0580` video encoder | 0.1.0.1 | our build of woa-rockchip; `VideoEncoder` registers it with Windows |
 | rknpumcdm | Desktop | `ACPI\RKCP3588` NPU | 8.11.24.246 | our build of woa-rockchip-npu |

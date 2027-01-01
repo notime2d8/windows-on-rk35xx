@@ -50,6 +50,28 @@ if not defined ISSD (
     goto :fail
 )
 
+rem An image written to two disks (card and internal storage) gives both the
+rem same GUIDs, and Windows then takes one offline or stops with 0x7B. This disk
+rem gets its own, then a restart, so that nothing keeps an old one.
+if exist "%MEDIA%\VitaImageId.txt" if not exist "%MEDIA%\VitaGuid.tag" (
+    call :say "Giving disk %DISK% its own ID."
+    set "IMGID="
+    set /p IMGID=<"%MEDIA%\VitaImageId.txt"
+    "%MEDIA%\VitaHardware\novagpt.exe" %DISK% !IMGID! >> "%LOG%" 2>&1
+    set "RC=!errorlevel!"
+    > "%MEDIA%\VitaGuid.tag" echo novagpt returned !RC! %DATE% %TIME%
+    if "!RC!"=="0" (
+        call :say "Done. Restarting Windows PE once, then the deployment goes on."
+        ping -n 6 127.0.0.1 >nul
+        wpeutil reboot
+        ping -n 60 127.0.0.1 >nul
+        exit /b 0
+    )
+    if "!RC!"=="10" (
+        call :say "It has its own already."
+    ) else call :say "Not done (result !RC!). Going on with the image's own IDs."
+)
+
 set "DP=%TEMP%\vitapro-diskpart.txt"
 (
     echo select disk %DISK%

@@ -4,7 +4,7 @@
  * The GPT edit behind novagpt.exe, plain C with no headers so that the same
  * code is tested on Linux against an image file (test_gpt.c).
  *
- * A Nova image written to two disks (microSD and eMMC) gives both the same
+ * An image (Nova or Vita) written to two disks (microSD and eMMC) gives both the same
  * disk and partition GUIDs; Windows then takes one disk offline and boot
  * entries cannot tell them apart. One partition in common is enough, also the
  * firmware's ("uboot"): Windows on the card then stops with 0x7B. This gives
@@ -73,7 +73,10 @@ static int guid_is(const u8 *g, const char *text)
 
 static int gpt_renew(const gpt_disk *d, u8 *mbr, u8 *h, u8 *e, const char *image, int *renewed)
 {
-    static const char *const names[5] = { "uboot", "NOVA", "Nova EFI", "Microsoft Reserved", "Windows" };
+    static const char *const nova[5] = { "uboot", "NOVA", "Nova EFI", "Microsoft Reserved", "Windows" };
+    static const char *const vita[4] = { "WINPE", "Windows EFI", "Microsoft Reserved", "Windows" };
+    const char *const *names = nova;
+    u32 parts = 5;
     u64 last;
     u8 guid[16];
 
@@ -89,16 +92,18 @@ static int gpt_renew(const gpt_disk *d, u8 *mbr, u8 *h, u8 *e, const char *image
     }
     if (d->read(d->ctx, 2, e, 32)) return 5;
     if (crc(e, GPT_ENTRIES) != g32(h + 88)) return 6;
-    /* Only the layout nova_image.py makes. */
-    for (u32 i = 0; i < 5; i++) if (!name_is(e + 128 * i, names[i])) return 7;
-    if (g64(e + 32) != 2048 || g64(e + 40) >= 32768 || g64(e + 128 + 32) != 32768) return 8;
-    for (u32 i = 5; i < 128; i++) if (g64(e + 128 * i)) return 9;
+    /* Only the layouts nova_image.py and vita_image.py make. */
+    if (name_is(e, vita[0])) { names = vita; parts = 4; }
+    for (u32 i = 0; i < parts; i++) if (!name_is(e + 128 * i, names[i])) return 7;
+    if (names == vita ? g64(e + 32) != 65536 :
+        g64(e + 32) != 2048 || g64(e + 40) >= 32768 || g64(e + 128 + 32) != 32768) return 8;
+    for (u32 i = parts; i < 128; i++) if (g64(e + 128 * i)) return 9;
     last = d->sectors - 1;
-    if (g64(e + 128 * 4 + 40) > last - 33) return 10;
+    if (g64(e + 128 * (parts - 1) + 40) > last - 33) return 10;
 
     *renewed = guid_is(h + 56, image);
     if (!*renewed && g64(h + 32) == last && g64(h + 48) == last - 33) return 0;
-    for (u32 i = 0; *renewed && i < 6; i++) {   /* 0: the disk's own GUID */
+    for (u32 i = 0; *renewed && i < parts + 1; i++) {   /* 0: the disk's own GUID */
         if (d->random(d->ctx, guid, 16)) return 11;
         guid[7] = (u8)((guid[7] & 0x0F) | 0x40);
         guid[8] = (u8)((guid[8] & 0x3F) | 0x80);
