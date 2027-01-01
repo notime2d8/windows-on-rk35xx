@@ -5,12 +5,13 @@
 # the GPU driver last. A status report is written only when it does not run.
 #
 #   - One driver at a time, logged before and after. If Windows stops during
-#     one, the next sign-in leaves that one out and goes on.
+#     one, the next sign-in tries it once more; after a second stop it is left
+#     out and the others go on.
 #   - nova-skip.txt (on the NOVA volume or in C:\NovaTools), one package name
 #     per line, leaves packages out: "gpu" the GPU driver, "all" everything.
 #   - They are not in the driver store during Windows setup: a GPU driver that
 #     starts there stalled the setup pages on another board.
-#   - The video decoder and NPU devices are there only while their options in
+#   - The video decoder, video encoder and NPU devices are there only while their options in
 #     the firmware setup are on (the default); pnputil returns 259 otherwise.
 # Log: C:\NovaTools\Logs\FirstLogon.log and NovaLogs\ on the NOVA volume.
 $ErrorActionPreference = 'Stop'
@@ -19,6 +20,7 @@ $log = Join-Path $env:SystemDrive 'NovaTools\Logs\FirstLogon.log'
 $task = 'NovaFirstLogon'
 $doneFile = Join-Path $setup 'desktop-done.txt'
 $nowFile = Join-Path $setup 'desktop-installing.txt'
+$stoppedFile = Join-Path $setup 'desktop-stopped.txt'
 # The same on the NOVA volume: C: can lose its last writes in a crash.
 $nowFat = if ($novaRoot) { Join-Path $novaRoot 'NovaLogs\desktop-installing.txt' } else { $null }
 $phaseFile = Join-Path $setup 'desktop-phase.txt'
@@ -134,7 +136,7 @@ function Install-RkControl {
         $exe = Join-Path $dir 'RkControl.exe'
         New-Item -ItemType Directory -Path $dir -Force | Out-Null
         Copy-Item -Path (Join-Path $tools 'RkControl\*') -Destination $dir -Force
-        $code = Invoke-Timed $exe '--profiles-on' 1
+        $code = Invoke-Timed $exe '--profiles-on' 3
         if ($code -ne 0) { Say "   RK3588 Control: its power profiles were not set up (code $code)." }
         # In the start menu and on everyone's desktop.
         foreach ($link in (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'), [Environment]::GetFolderPath('CommonDesktopDirectory')) {
@@ -177,8 +179,10 @@ function Install-DxvkSwap([bool]$gpu) {
         Copy-Item -Path (Join-Path $tools 'DxvkSwap\*') -Destination $dir -Recurse -Force
         $code = Invoke-Timed $exe '--on' 2
         $set = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+        $at = New-ScheduledTaskTrigger -AtStartup
+        $at.Delay = 'PT1M'      # the card is busy with the sign-in until then
         Register-ScheduledTask -TaskName 'DxvkSwap' -User 'SYSTEM' -RunLevel Highest -Settings $set -Force `
-            -Action (New-ScheduledTaskAction -Execute $exe) -Trigger (New-ScheduledTaskTrigger -AtStartup) | Out-Null
+            -Action (New-ScheduledTaskAction -Execute $exe) -Trigger $at | Out-Null
         if ($code -eq 0) { Say '   DXVK: on for 32-bit Direct3D 8 and 9 programs.' }
         else { Say "   DXVK: not all of it was set up (code $code); tried again at every start." }
     } catch { Say "   DXVK: not done: $($_.Exception.Message)" }
@@ -212,6 +216,16 @@ function Install-GameRuntimes {
             -Action (New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$file`"") | Out-Null
         Say '   Game runtimes: installed from Microsoft after the restart, once there is internet.'
     } catch { Say "   Game runtimes: not set up: $($_.Exception.Message)" }
+}
+# The video encoder for programs that record: opens its driver (package rkvenc) to them and registers it with Windows.
+# encoder.ps1 records a second of each kind first and leaves everything as it was when that fails.
+function Install-VideoEncoder {
+    try {
+        $dev = Get-PnpDevice -InstanceId 'ACPI\RKCP0580\*' -PresentOnly -ErrorAction SilentlyContinue | Select-Object -First 1
+        if (-not $dev -or $dev.Status -ne 'OK') { return }      # its firmware option is off, or the package was left out
+        $code = Invoke-Timed (Join-Path $PSHOME 'powershell.exe') ('-NoProfile -NonInteractive -ExecutionPolicy Bypass -File "{0}" -On' -f (Join-Path $tools 'VideoEncoder\encoder.ps1')) 2
+        if ($code -eq 0) { Say '   Video encoder: on.' } else { Say "   Video encoder: not turned on (code $code)." }
+    } catch { Say "   Video encoder: not done: $($_.Exception.Message)" }
 }
 # Pin Control: the 40-pin header as a picture. One program, nothing else to set up.
 function Install-PinControl {
@@ -288,8 +302,8 @@ function Set-SoundOutput {
 # The 5-second boot menu (safe mode, rescue) is for a GPU driver that shows nothing. Someone who shut Windows down from
 # the Start menu saw a picture, so then it goes: Windows starts at once. $since: the log's last entry before that.
 function Test-SeenPicture([long]$since) {
-    foreach ($e in @(Get-WinEvent -FilterHashtable @{ LogName = 'System'; Id = 1074 } -MaxEvents 20 -ErrorAction SilentlyContinue)) {
-        if ($e.RecordId -gt $since -and "$($e.Properties[0].Value)" -match '\\(StartMenuExperienceHost|explorer)\.exe') { return $true }
+    foreach ($e in @(Get-WinEvent -LogName System -FilterXPath "*[System[EventID=1074 and EventRecordID>$since]]" -ErrorAction SilentlyContinue)) {
+        if ("$($e.Properties[0].Value)" -match '\\(StartMenuExperienceHost|explorer)\.exe') { return $true }
     }
     return $false
 }
@@ -352,10 +366,16 @@ try {
 
     $skip = @(Get-Lines (Join-Path $tools 'nova-skip.txt'))
     if ($novaRoot) { $skip += Get-Lines (Join-Path $novaRoot 'nova-skip.txt') }
-    $done = Get-Lines $doneFile
-    # A name left in this file means Windows stopped while that driver installed.
-    foreach ($bad in @((Get-Lines $nowFile) + (Get-Lines $nowFat) | Select-Object -Unique)) {
-        Say "   Windows stopped while $bad was being installed; it is left out from now on."
+    # @(): a function's one-line list comes back as a plain string, and + would join two of them.
+    $done = @(Get-Lines $doneFile)
+    # A name left in this file means Windows stopped while that driver installed. Once can be a power cut: one more try.
+    foreach ($bad in @(@(Get-Lines $nowFile) + @(Get-Lines $nowFat) | Select-Object -Unique)) {
+        if (@(Get-Lines $stoppedFile) -notcontains $bad) {
+            Add-Line $stoppedFile $bad
+            Say "   Windows stopped while $bad was being installed; it is tried once more."
+            continue
+        }
+        Say "   Windows stopped twice while $bad was being installed; it is left out from now on."
         Add-Line $doneFile $bad
         $done += $bad
     }
@@ -393,12 +413,14 @@ try {
     Set-WiFi -Last       # when there was no GPU driver to install
     Install-RkControl
     Install-PinControl
+    Install-VideoEncoder
     Add-MediaPlayerShortcut
     Disable-SmartAppControl
-    Install-DxvkSwap ($gpuInstalled -or ($done | Where-Object { $_ -match '^mali' }))
-    Install-D3d12Games ($gpuInstalled -or ($done | Where-Object { $_ -match '^mali' }))
+    $gpu = $gpuInstalled -or (Test-Gpu)      # not for one that was left out or refused
+    Install-DxvkSwap $gpu
+    Install-D3d12Games $gpu
     Install-GameRuntimes
-    Set-UsbC ($gpuInstalled -or ($done | Where-Object { $_ -match '^mali' }))
+    Set-UsbC $gpu
     Set-Flushed $phaseFile 'after-gpu'
     Say "Drivers done (GPU driver installed: $gpuInstalled). Restarting in 30 seconds."
     try { & (Join-Path $tools 'Copy-Logs.ps1') -Quiet } catch { Say "Logs not copied: $($_.Exception.Message)" }

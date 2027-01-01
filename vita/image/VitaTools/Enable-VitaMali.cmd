@@ -20,7 +20,10 @@ goto restart
 if not exist "%~dp0Mali\maliwddm.inf" (echo %~dp0Mali\maliwddm.inf is missing. & pause & exit /b 1)
 echo Installing Mali. The screen can blink while it takes over.
 pnputil /add-driver "%~dp0Mali\maliwddm.inf" /install
-if errorlevel 3010 if not errorlevel 3011 goto restart
+rem Driver errors are negative, so not "if errorlevel 1". 259: this driver is there already.
+set "RC=%errorlevel%"
+if "%RC%"=="3010" goto restart
+if not "%RC%"=="0" if not "%RC%"=="259" (echo The driver was not installed ^(pnputil returned %RC%^). & pause & exit /b 1)
 echo Mali is on.
 pause
 exit /b 0

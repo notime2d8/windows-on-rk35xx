@@ -90,9 +90,9 @@ Section 'GPU driver' {
     }
 }
 
-Section 'Video decoder and NPU' {
+Section 'Video and NPU' {
     # No device: the option is off in the firmware setup, or the firmware could not power the block.
-    foreach ($x in @(@('Video decoder', 'RKCP0381'), @('AV1 decoder', 'RKCP0981'), @('NPU', 'RKCP3588'))) {
+    foreach ($x in @(@('Video decoder', 'RKCP0381'), @('AV1 decoder', 'RKCP0981'), @('Video encoder', 'RKCP0580'), @('NPU', 'RKCP3588'))) {
         $d = Get-PnpDevice -InstanceId "ACPI\$($x[1])\*" -PresentOnly -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($d) { '{0,-14} {1}, driver {2}' -f $x[0], $d.Status, (Prop $d.InstanceId 'DEVPKEY_Device_DriverVersion') } else { '{0,-14} no device' -f $x[0] }
     }

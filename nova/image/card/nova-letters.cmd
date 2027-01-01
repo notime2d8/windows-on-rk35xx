@@ -9,6 +9,8 @@ rem by their tag files, not by number.
 setlocal enabledelayedexpansion
 set "MEDIA=%~1"
 set "LOG=%~2"
+rem Android on the other disk can take many letters; an unreadable volume gives its up.
+for %%l in (S W) do if not exist %%l:\ mountvol %%l: /d >nul 2>&1
 for %%l in (S W) do if exist %%l:\ (
     echo Drive letter %%l: is already in use. >> "%LOG%"
     echo Drive letter %%l: is already in use.

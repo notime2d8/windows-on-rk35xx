@@ -17,15 +17,16 @@ cp ~/Downloads/<your 23H2 ARM64 file> vita/iso/
 ./build.sh vita
 ```
 
-About 10 minutes and 800 MB of downloads. Using the image accepts Microsoft's
+About 10 minutes and 900 MB of downloads. Using the image accepts Microsoft's
 licence terms for the Visual C++ and DirectX runtimes.
 
 | Option | |
 | --- | --- |
 | `--edition "Windows 11 Pro"` | another edition (default Home) |
-| `--size 58G` | a bigger C: for a 64 GB card (default 28G) |
+| `--size 58G` | image size (default 28G). C: grows to the whole card at the first start |
 | `--no-apps` | no emulators or Moonlight |
 | `--from-source` | build the firmware too |
+| `--keep-defender` | leave virus protection on (default off) |
 | `--ssh-key FILE` | SSH server on, for this key |
 | `--wifi-profile FILE` | join your Wi-Fi. The image then holds the password: do not share it |
 
@@ -44,11 +45,15 @@ licence terms for the Visual C++ and DirectX runtimes.
 4. A few minutes after the first sign-in the graphics driver installs. The
    screen goes black for a moment.
 
-HOME opens VitaControl. Bluetooth is off until you switch it on.
+The account `Vita` is an administrator without a password: set one in Settings,
+Accounts, Sign-in options.
 
-Windows Defender does not scan the game folders (`D:\Roms`, `D:\SteamLibrary`)
-and the emulators, because that slows games down. You can change that in
-Windows Security.
+HOME opens VitaControl. It can also save a backup of the internal storage
+(Android) to a card or USB drive. Bluetooth is off until you switch it on.
+
+**Windows Defender is off**, because it slows games down: nothing checks
+downloads or USB drives for viruses. The firewall stays on. Build with
+`--keep-defender` to leave it on; it then skips the game folders.
 
 ## Apps
 

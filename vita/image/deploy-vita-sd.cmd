@@ -116,6 +116,8 @@ rem The SD host driver (dwcmshc, UHS-I SDR104 at 1.8 V; its INF carries
 rem SdCmdFlags) and the GPIO driver are staged with the others in step 2's
 rem single DISM pass; step 4 stops the deployment if dwcmshc's
 rem service is not in the image.
+rem Windows' recovery system (0.8 GB) has no driver for the disk here, and recovery is off.
+if exist W:\Windows\System32\Recovery\winre.wim del /f /a W:\Windows\System32\Recovery\winre.wim >> "%LOG%" 2>&1
 call :say "Step 1 of 5: graphics driver."
 call "%MEDIA%\VitaDisplay\EnableSetupDisplay.cmd" "%MEDIA%" Windows
 if errorlevel 1 call :warn "The graphics driver package was not put in place: see VitaDisplay.log."
@@ -135,8 +137,8 @@ rem r4: the apps package (VitaApps.wim, next to install.wim on the Windows
 rem partition) goes to C:\VitaTools\Setup; SetupComplete.cmd runs its
 rem first-start setup at the end of Windows setup.
 call :say "Step 3 of 5: apps package and first-start setup."
-if not exist W:\VitaTools\Setup\Vita-FirstSetup.ps1 (
-    if not exist W:\VitaApps.wim goto :fail
+rem VitaApps.wim is deleted once it is unpacked: while it is there, unpack it (again).
+if exist W:\VitaApps.wim (
     if not exist W:\VitaTools\Setup mkdir W:\VitaTools\Setup >> "%LOG%" 2>&1
     dism /English /ScratchDir:W:\VitaScratch /Apply-Image /ImageFile:W:\VitaApps.wim /Index:1 /ApplyDir:W:\VitaTools\Setup >> "%LOG%" 2>&1 || goto :fail
 )
@@ -193,6 +195,12 @@ rem the time zone's offset (r5b, December 3, 2026: six hours).
 reg add "%SYS%\Control\TimeZoneInformation" /v RealTimeIsUniversal /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || goto :unloadfail
 reg add "%SYS%\Control\Power" /v HibernateEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :unloadfail
 reg add "%SYS%\Control\Session Manager\Power" /v HiberbootEnabled /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || goto :unloadfail
+rem No full reports of a running Windows: one writes 1.2 GB to the card and
+rem holds everything up for a minute.
+reg add "%SYS%\Control\CrashControl\FullLiveKernelReports" /v FullLiveReportsMax /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+rem Drivers stay in memory (75 MB, most of it is there anyway): a restart with full
+rem memory hung when Windows needed a piece of one after the card was off.
+reg add "%SYS%\Control\Session Manager\Memory Management" /v DisablePagingExecutive /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 rem Fewer small writes to the SD card, whose random 4K writes are its slowest
 rem operation (see the 2026-11-30 debloat survey, A7 A14 B5). These are
 rem tuning only: a failure is logged and the deployment carries on.
@@ -211,6 +219,17 @@ for %%s in (WSearch DiagTrack) do (
         reg add "%SYS%\Services\%%s" /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || echo Service %%s Start not set. >> "%LOG%"
     )
 )
+rem Windows Defender off, for games (build.sh --keep-defender leaves it on). Only
+rem possible here: a running Windows protects these services. The firewall stays.
+set "DEFENDEROFF="
+if not exist "%MEDIA%\VitaKeepDefender.tag" set "DEFENDEROFF=1"
+if defined DEFENDEROFF (
+    call :say "  Windows Defender off (no virus protection)."
+    for %%s in (WinDefend WdNisSvc WdNisDrv WdFilter Sense) do (
+        reg query "%SYS%\Services\%%s" /v Start >nul 2>&1
+        if not errorlevel 1 reg add "%SYS%\Services\%%s" /v Start /t REG_DWORD /d 4 /f >> "%LOG%" 2>&1 || call :warn "The Defender service %%s was not turned off."
+    )
+)
 rem r6: Windows setup on the basic display in landscape (flipped), as the
 rem owner set it by hand on r5b; the key is the same on every Vita (same panel
 rem and firmware). The file names ControlSet001, so only then.
@@ -226,6 +245,15 @@ rem Reserved storage off: Windows holds back about 5 GB of C: for updates
 rem otherwise. ShippedWithReserves=0 only works before the first boot.
 call :say "  Reserved storage off (about 5 GB more free space)."
 reg add HKLM\VITASOFT\Microsoft\Windows\CurrentVersion\ReserveManager /v ShippedWithReserves /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || echo ShippedWithReserves not set. >> "%LOG%"
+rem Windows' start plan (ReadyBoot, part 0x20 of SysMain) reads 900 MB ahead and
+rem keeps the card busy; and SysMain would move the start-up files together on
+rem the card, 5 GB of writes for nothing. Its memory compression stays.
+reg add "HKLM\VITASOFT\Microsoft\Windows NT\CurrentVersion\Superfetch" /v AdminDisable /t REG_DWORD /d 0x20 /f >> "%LOG%" 2>&1
+reg add HKLM\VITASOFT\Microsoft\Windows\CurrentVersion\OptimalLayout /v EnableAutoLayout /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+rem No reminders that virus protection is off.
+if defined DEFENDEROFF reg add "HKLM\VITASOFT\Policies\Microsoft\Windows Defender Security Center\Notifications" /v DisableNotifications /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
+rem Not downloaded again after setup: Outlook, Dev Home and Teams (TFLUpdate).
+for %%u in (OutlookUpdate DevHomeUpdate TFLUpdate) do reg delete HKLM\VITASOFT\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\%%u /f >> "%LOG%" 2>&1
 rem OneDrive off (r6b, December 2, 2026): the policy "Prevent the usage of
 rem OneDrive for file storage" keeps it from running. It stays in Windows;
 rem Set-VitaDefaults.ps1 does the same again at the first start.
@@ -274,6 +302,7 @@ if not exist S:\EFI\Boot\bootaa64.efi goto :fail
 ren "%MEDIA%\EFI\Boot\bootaa64.efi" bootaa64.winpe >> "%LOG%" 2>&1 || goto :fail
 if exist "%MEDIA%\VitaApplied.tag" del "%MEDIA%\VitaApplied.tag" >> "%LOG%" 2>&1
 if exist "%MEDIA%\VitaStaged.tag" del "%MEDIA%\VitaStaged.tag" >> "%LOG%" 2>&1
+if exist W:\VitaScratch rmdir /s /q W:\VitaScratch >> "%LOG%" 2>&1
 echo Windows boot files are ready. >> "%LOG%"
 echo.
 if defined WARN (

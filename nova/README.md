@@ -8,7 +8,7 @@ leave the old one empty): the account `Nova` is an administrator without one.
 ## What you need
 
 - A microSD card of 32 GB or more. **Take the eMMC module out**: the board tries
-  it first.
+  it first ([both together](docs/details.md#microsd-and-emmc-together)).
 - An HDMI monitor, a USB keyboard and a mouse.
 - A Windows 11 **26H2** ARM64 file: the ISO from
   [Microsoft](https://www.microsoft.com/software-download/windows11arm64), or
@@ -58,7 +58,8 @@ Enter.
 
 ## Good to know
 
-- **RK3588 Control** (desktop): speeds, temperatures, graphics options.
+- **RK3588 Control** (desktop): speeds, temperatures, graphics options, and
+  backup, restore and [Windows on the eMMC](docs/details.md#install-to-an-emmc-module).
 - **Pin Control** (desktop): the 40-pin header. Some pins are 1.8 V, others
   3.3 V: check the colour first.
 

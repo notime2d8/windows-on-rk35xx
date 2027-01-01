@@ -17,7 +17,7 @@ exit /b 1
 set "TRUST=W:\VitaScratch\VitaTrust"
 if not exist "%TRUST%\" mkdir "%TRUST%"
 copy /y "%HARDWARE%\VitaRotate.exe" "%TRUST%\VitaRotate.exe" >> "%LOG%" 2>&1 || exit /b 1
-for %%c in (vita-hardware woa-rk3576) do call :trust-pe "%%c"
+call :trust-pe vita-hardware
 rem Loading drivers into WinPE is opt-in (winpe-drivers.tag at the root of
 rem WINPE). The deployment does not need them, and the first Pro deployment's
 rem WinPE stopped during staging after loading new drivers there.
@@ -40,7 +40,7 @@ for /d %%d in ("%HARDWARE%\Drivers\*") do (
 )
 rem The SD card and GPIO drivers lead the list; deploy-vita-sd.cmd checks
 rem afterwards that the SD host driver's service is in the image.
-set "DRIVERS=dwcmshc rk3xgpio rk3xi2c rk3xspi pl330dma rk3xi2sbus rk3xsaradc es8323 csaudiork3x vitarmi vitapad vitaacc vitabatt vitausbc rtw89win rtkh5bt rk806pwrkey rknpu vdpu383 rk3576-null malivop vitacpufreq HalExtRk3576Timer"
+set "DRIVERS=dwcmshc rk3xgpio rk3xi2c rk3xspi pl330dma rk3xi2sbus rk3xsaradc es8323 csaudiork3x vitarmi vitapad vitaacc vitabatt vitausbc rtw89win rtkh5bt rk806pwrkey rknpu vdpu383 rk3576-null malivop vitacpufreq dwcsdhc HalExtRk3576Timer"
 set /a N=0
 set /a TOTAL=0
 for %%p in (%DRIVERS%) do set /a TOTAL+=1

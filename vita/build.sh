@@ -12,9 +12,8 @@
 #   --edition NAME     Windows edition from the ISO (default "Windows 11 Home";
 #                      "Windows 11 Pro" and the others the ISO lists work too)
 #   --list-editions    list the editions in the ISO and stop
-#   --size SIZE        card image size, default 28G (fits a 32 GB card). C: is
-#                      this size; on a bigger card, pass the card's size, or
-#                      extend C: later in Disk Management
+#   --size SIZE        card image size, default 28G (fits a 32 GB card). C:
+#                      grows to the whole card at the first start
 #   --from-source      build the firmware from edk2-rk3576 instead of using the
 #                      release's; fetches only that project. Its setup
 #                      script asks before it installs missing packages
@@ -22,10 +21,13 @@
 #                      VitaControl and the runtimes stay)
 #   --ssh-key FILE     developer images: the first sign-in turns on OpenSSH
 #                      Server for this ed25519 public key (local subnet only)
+#                      and sleep is off
 #   --wifi-profile FILE  a Wi-Fi profile exported on Windows with
 #                      netsh wlan export profile name=NAME key=clear; the first
 #                      sign-in adds it and deletes the file. The image then
 #                      holds that network's password: keep it to yourself
+#   --keep-defender    leave Windows Defender (virus protection) on; without this
+#                      the image turns it off, for games
 #   --any-build        allow a Windows build other than 23H2 (22631)
 #   --keep             keep the work folder (with the Windows partition)
 #
@@ -47,25 +49,28 @@ from_source=0
 apps=1
 ssh_key=
 wifi_profile=
+keep_defender=
 any_build=
 keep=0
 list_editions=0
 while [ $# -gt 0 ]; do
     case "$1" in
-        --windows) windows=$(readlink -f "$2"); shift 2 ;;
+        --windows) windows=$(readlink -m "$2"); shift 2 ;;
         --edition) edition=$2; shift 2 ;;
         --list-editions) list_editions=1; shift ;;
         --size) size=$2; shift 2 ;;
         --from-source) from_source=1; shift ;;
         --no-apps) apps=0; shift ;;
-        --ssh-key) ssh_key=$(readlink -f "$2"); shift 2 ;;
-        --wifi-profile) wifi_profile=$(readlink -f "$2"); shift 2 ;;
+        --ssh-key) ssh_key=$(readlink -m "$2"); shift 2 ;;
+        --wifi-profile) wifi_profile=$(readlink -m "$2"); shift 2 ;;
+        --keep-defender) keep_defender=--keep-defender; shift ;;
         --any-build) any_build=--any-build; shift ;;
         --keep) keep=1; shift ;;
-        -h|--help) sed -n '4,33p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) sed -n '4,35p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "Unknown option: $1 (see ./build.sh vita --help)" >&2; exit 2 ;;
     esac
 done
+for f in "$ssh_key" "$wifi_profile"; do [ -z "$f" ] || [ -f "$f" ] || die "no file $f"; done
 
 need_tools
 
@@ -78,6 +83,7 @@ if [ $list_editions -eq 1 ]; then
     python3 "$here/scripts/vita_image.py" editions --iso "$iso" --work "$work"
     exit 0
 fi
+space_note
 
 # -------------------------------------------------------------- downloads --
 step "Downloading the prebuilt parts (checked against config/assets.conf)."
@@ -148,7 +154,7 @@ ssh_msi=
 [ -z "$ssh_key" ] || ssh_msi=$(fetch RemoteAccess/OpenSSH-ARM64-v10.4.0.0.msi)
 python3 "$here/scripts/vita_image.py" stage --packages "$packages" --stage "$work/stage" \
     ${ssh_key:+--ssh-key "$ssh_key" --ssh-msi "$ssh_msi"} \
-    ${wifi_profile:+--wifi-profile "$wifi_profile"}
+    ${wifi_profile:+--wifi-profile "$wifi_profile"} $keep_defender
 step "Apps package."
 python3 "$here/scripts/vita_image.py" apps --packages "$packages" --downloads "$appfiles" --output "$work/VitaApps.wim"
 

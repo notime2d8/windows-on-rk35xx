@@ -2,6 +2,7 @@
   "name": "ODROID-M2",
   "account": "Odroid",
   "computer": "ODROID-M2",
+  "image": "OdroidM2",
   "leave_out": [
     "if_re",
     "es8323",
@@ -19,7 +20,7 @@
       "hwids": [
         "ACPI\\RKCP6543"
       ],
-      "version": "1.0.0.1",
+      "version": "1.0.0.2",
       "origin": "our build of the driver tree (woa-rockchip, branch vita-nova): build.py odroid-m2",
       "why": "the RK3588's own Ethernet",
       "licences": [

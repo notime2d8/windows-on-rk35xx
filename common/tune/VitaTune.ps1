@@ -13,7 +13,8 @@
 # Each step checks first, so a repeated run changes nothing. The original value of every setting
 # is saved once in C:\VitaTools\Tune\tune-backup.json before it is first changed; -Mode undo puts
 # them back and removes the backup. Kept on purpose: Wi-Fi, Bluetooth, audio, touch keyboard
-# (TabletInputService), Windows Update, Delivery Optimization and the update orchestrator, Windows
+# (TabletInputService), SysMain (it compresses memory: without it a game that needs more than is
+# free waits for the SD card), Windows Update, Delivery Optimization and the update orchestrator, Windows
 # Firewall, Defender's engine (only its scheduled scans and cloud reporting are turned off), SSH,
 # the event log, error reporting (local dumps), the Start menu and its search box (only the file
 # indexer is off). Per-user values reach only users who are signed in when it runs.
@@ -29,7 +30,6 @@ Log "==== tune $Mode $(Get-Date -Format s)"
 # ---- what is changed ----
 $services = @(
     'WSearch',           # file indexer: constant SD reads and writes; Start search still finds apps
-    'SysMain',           # Superfetch: preloads apps into the scarce RAM, reads the SD in the background
     'DiagTrack',         # telemetry
     'dmwappushservice',  # telemetry push routing
     'MapsBroker',        # offline maps downloads
@@ -76,6 +76,14 @@ $machine = @(
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\AppPrivacy', 'LetAppsRunInBackground', 'DWord', 2),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'StartupBoostEnabled', 'DWord', 0),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'BackgroundModeEnabled', 'DWord', 0),
+    # Edge opens straight to a page: no welcome pages, sidebar or recommendations
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HideFirstRunExperience', 'DWord', 1),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'HubsSidebarEnabled', 'DWord', 0),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'ShowRecommendationsEnabled', 'DWord', 0),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Edge', 'SpotlightExperiencesAndRecommendationsEnabled', 'DWord', 0),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\PushToInstall', 'DisablePushToInstall', 'DWord', 1),
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\WindowsAI', 'DisableAIDataAnalysis', 'DWord', 1),   # Recall
+    @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'EnableDynamicContentInWSB', 'DWord', 0),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'AllowCortana', 'DWord', 0),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows\Windows Search', 'DisableWebSearch', 'DWord', 1),
     @('HKLM:\SOFTWARE\Policies\Microsoft\Windows Defender\Scan', 'DisableCatchupFullScan', 'DWord', 1),
@@ -102,7 +110,19 @@ $user = @(
     @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338388Enabled', 'DWord', 0),
     @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338389Enabled', 'DWord', 0),
     @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-353694Enabled', 'DWord', 0),
+    @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-310093Enabled', 'DWord', 0),
+    @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-338393Enabled', 'DWord', 0),
+    @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SubscribedContent-353696Enabled', 'DWord', 0),
+    @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'PreInstalledAppsEnabled', 'DWord', 0),
+    @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'OemPreInstalledAppsEnabled', 'DWord', 0),
     @('Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager', 'SoftLandingEnabled', 'DWord', 0),
+    @('Software\Policies\Microsoft\Windows\CloudContent', 'DisableThirdPartySuggestions', 'DWord', 1),
+    @('Software\Policies\Microsoft\Windows\CloudContent', 'DisableTailoredExperiencesWithDiagnosticData', 'DWord', 1),
+    @('Software\Microsoft\Windows\CurrentVersion\Explorer\Advanced', 'ShowSyncProviderNotifications', 'DWord', 0),   # ads in File Explorer
+    @('Software\Policies\Microsoft\Windows\Explorer', 'DisableSearchBoxSuggestions', 'DWord', 1),   # web results in Start
+    @('Software\Microsoft\Input\TIPC', 'Enabled', 'DWord', 0),                                     # typing data
+    @('Software\Microsoft\InputPersonalization', 'RestrictImplicitInkCollection', 'DWord', 1),
+    @('Software\Microsoft\InputPersonalization', 'RestrictImplicitTextCollection', 'DWord', 1),
     @('Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement', 'ScoobeSystemSettingEnabled', 'DWord', 0),
     @('Software\Microsoft\Windows\CurrentVersion\AdvertisingInfo', 'Enabled', 'DWord', 0),
     @('Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\location', 'Value', 'String', 'Allow')   # see above
@@ -240,7 +260,8 @@ function SetValue($logical, $name, $type, $value) {
         $backup.values = @($backup.values) + [pscustomobject]@{ path = $logical; name = $name; old = $old }
     }
     if (-not (Test-Path $path)) { New-Item -Path $path -Force | Out-Null }
-    New-ItemProperty -Path $path -Name $name -PropertyType $type -Value $value -Force | Out-Null
+    try { New-ItemProperty -Path $path -Name $name -PropertyType $type -Value $value -Force -ErrorAction Stop | Out-Null }
+    catch { Log "value kept $logical\$name ($($_.Exception.Message))"; return }   # newer Windows guards TaskbarDa
     Log "value $logical\$name $old -> $value"; $script:changed++
 }
 foreach ($v in $machine) { SetValue $v[0] $v[1] $v[2] $v[3] }

@@ -10,6 +10,8 @@ set "PHASE=%~2"
 set "LOG=%MEDIA%\VitaDisplay.log"
 set "DISPLAY=W:\VitaScratch\VitaDisplay"
 set "MALI=%DISPLAY%\maliwddm\maliwddm.inf"
+rem Written when the package is unpacked completely: a power cut can leave half of it.
+set "UNPACKED=%DISPLAY%\unpacked.tag"
 
 rem norotate.tag (root of WINPE) leaves out the rotation only: the graphics
 rem package is still extracted and put in place.
@@ -36,8 +38,8 @@ exit /b 0
 
 :windows
 rem A resumed deployment can find the package missing.
-if not exist "%MALI%" call :extract
-if not exist "%MALI%" (
+if not exist "%UNPACKED%" call :extract
+if not exist "%UNPACKED%" (
     echo The graphics package is missing after extraction. >> "%LOG%"
     exit /b 1
 )
@@ -78,5 +80,6 @@ exit /b 0
 if not exist "%DISPLAY%\" mkdir "%DISPLAY%"
 echo Extracting the Vita Pro display package. >> "%LOG%"
 echo [%TIME:~0,8%]   Extracting the graphics package
-dism /English /ScratchDir:W:\VitaScratch /Apply-Image /ImageFile:"%MEDIA%\VitaDisplay\Graphics.wim" /Index:1 /ApplyDir:"%DISPLAY%" >> "%LOG%" 2>&1
-exit /b %errorlevel%
+dism /English /ScratchDir:W:\VitaScratch /Apply-Image /ImageFile:"%MEDIA%\VitaDisplay\Graphics.wim" /Index:1 /ApplyDir:"%DISPLAY%" >> "%LOG%" 2>&1 || exit /b 1
+> "%UNPACKED%" echo Unpacked
+exit /b 0

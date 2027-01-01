@@ -9,4 +9,7 @@ Exactly one Windows 11 **26H2** (build 26300) **ARM64** `.iso`, `.esd` or
   [Windows on Arm Downloader](https://arkt-7.github.io/woawin/), the tested
   file. Check its SHA-256 against the one the page shows.
 
+Keyboard and region follow the file's language; an English (US) file gives a US
+keyboard.
+
 `build.sh` stops on another build unless you add `--any-build`.

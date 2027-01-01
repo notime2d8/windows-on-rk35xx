@@ -50,15 +50,21 @@ def find_install_image(iso, work):
         return iso
     listing = out('7z', 'l', '-ba', '-slt', iso)
     names = [l.split('=', 1)[1].strip() for l in listing.splitlines() if l.startswith('Path = ')]
+    st = iso.stat()
+    source = os.fsencode(iso.resolve()) + f'|{st.st_size}|{st.st_mtime_ns}'.encode()
+    note = work / 'install.from'                               # which ISO the file in work/ came from
     for want in ('sources/install.wim', 'sources/install.esd'):
         match = [n for n in names if n.replace('\\', '/').lower() == want]
         if match:
             dest = work / Path(want).name
-            if not dest.exists():
+            if not dest.exists() or not note.exists() or note.read_bytes() != source:
+                for old in (note, work / 'install.wim', work / 'install.esd'):
+                    old.unlink(missing_ok=True)
                 say(f'Extracting {want} from {iso.name}.')
                 with open(dest.with_suffix('.part'), 'wb') as f:
                     run('7z', 'e', '-so', iso, match[0], stdout=f, stderr=subprocess.DEVNULL)
                 dest.with_suffix('.part').rename(dest)
+                note.write_bytes(source)
             return dest
     raise SystemExit(f'{iso}: no sources/install.wim or install.esd (is it a Windows 11 ISO?)')
 
@@ -72,7 +78,8 @@ def wim_images(path):
         if key == 'Index':
             cur = {'index': int(value)}
             images.append(cur)
-        elif cur and key in ('Name', 'Architecture', 'Build', 'Service Pack Build', 'Edition ID', 'Installation Type'):
+        elif cur and key in ('Name', 'Architecture', 'Build', 'Service Pack Build', 'Edition ID', 'Installation Type',
+                             'Default Language'):
             cur[key.lower().replace(' ', '_')] = value
     return images
 
@@ -172,7 +179,13 @@ def copy_extents(src, dst, first, length, dst_offset):
         stop = min(os.lseek(src, data, os.SEEK_HOLE), end)
         offset = data
         while offset < stop:
-            amount = os.copy_file_range(src, dst, min(32 * MiB, stop - offset), offset, dst_offset + offset - first)
+            amount, to = min(32 * MiB, stop - offset), dst_offset + offset - first
+            try:
+                amount = os.copy_file_range(src, dst, amount, offset, to)
+            except OSError as error:                           # not between two disks (--output), nor on every file system
+                if error.errno not in (errno.EXDEV, errno.EINVAL, errno.ENOSYS, errno.EOPNOTSUPP):
+                    raise
+                amount = os.pwrite(dst, os.pread(src, amount, offset), to)
             if not amount:
                 raise OSError('short copy')
             offset += amount

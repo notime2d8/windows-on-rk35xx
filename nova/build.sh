@@ -64,15 +64,15 @@ esac
 while [ $# -gt 0 ]; do
     case "$1" in
         --firmware) firmware=$2; shift 2 ;;
-        --windows) windows=$(readlink -f "$2"); shift 2 ;;
+        --windows) windows=$(readlink -m "$2"); shift 2 ;;
         --edition) edition=$2; shift 2 ;;
         --list-editions) list=1; shift ;;
         --size) size=$2; shift 2 ;;
         --kd) kd=--kd; shift ;;
         --compact) compact=--compact; shift ;;
         --any-build) any_build=--any-build; shift ;;
-        --ssh-key) ssh_key=$(readlink -f "$2"); shift 2 ;;
-        --wifi-profile) wifi_profile=$(readlink -f "$2"); shift 2 ;;
+        --ssh-key) ssh_key=$(readlink -m "$2"); shift 2 ;;
+        --wifi-profile) wifi_profile=$(readlink -m "$2"); shift 2 ;;
         --timezone) timezone=$2; shift 2 ;;
         --from-source) from_source=1; shift ;;
         --keep) keep=1; shift ;;
@@ -81,10 +81,11 @@ while [ $# -gt 0 ]; do
         *) echo "Unknown option: $1 (see ./build.sh nova --help)" >&2; exit 2 ;;
     esac
 done
+for f in "$ssh_key" "$wifi_profile"; do [ -z "$f" ] || [ -f "$f" ] || die "no file $f"; done
 case "$firmware" in
     release) firmware=$profile/firmware/$board-RELEASE.img ;;
     debug) firmware=$profile/firmware/$board-DEBUG.img ;;
-    *) firmware=$(readlink -f "$firmware") ;;
+    *) firmware=$(readlink -m "$firmware") ;;
 esac
 
 need_tools mdir ntfsls ntfsfix
@@ -94,7 +95,9 @@ py() { python3 -B "$here/scripts/nova_image.py" "$@"; }
 windows=$(readlink -f "$windows")
 [ -f "$windows" ] || die "no file $windows"
 mkdir -p "$dl" "$work" "$out"
+[ -z "$output" ] || mkdir -p "$(dirname "$output")"
 if [ $list -eq 1 ]; then py editions --iso "$windows" --work "$work"; exit 0; fi
+space_note
 
 step "Pinned downloads."
 winpe_xz=$(fetch woa-rk3576-winpe-0.8.0.img.xz)

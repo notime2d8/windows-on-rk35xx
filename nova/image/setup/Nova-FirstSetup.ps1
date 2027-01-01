@@ -21,7 +21,39 @@ function Step([string]$name, [scriptblock]$body) {
 }
 
 Say 'First setup starts.'
+Step 'Only administrators change C:\NovaTools' {
+    # Folders in C:\ let every signed-in user write; tasks run scripts from this one with full rights.
+    & icacls.exe (Join-Path $env:SystemDrive 'NovaTools') /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /q
+    if ($LASTEXITCODE) { throw "icacls returned $LASTEXITCODE" }
+}
+
+# Registered before the long steps, so that a first setup that is cut off still gets its drivers at the sign-in.
+$signIn = 'Desktop drivers at the first sign-in'
+$signInTask = {
+    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $setup 'Nova-FirstLogon.ps1')
+    $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arg
+    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
+    Register-ScheduledTask -TaskName 'NovaFirstLogon' -TaskPath '\' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $principal -Settings $settings `
+        -Description 'Indiedroid Nova: installs the desktop drivers at the first sign-in, the GPU driver last, then removes itself.' -Force | Out-Null
+    'task NovaFirstLogon registered'
+}
+Step $signIn $signInTask
+
 Step 'Clock' { & (Join-Path $setup 'Set-NovaClock.ps1'); "UTC now $([datetime]::UtcNow.ToString('s'))" }
+
+# Without a battery the clock chip starts at the firmware's date after every power cut. Windows alone
+# corrects at most 15 hours, and only once a week.
+Step 'Internet time' {
+    $time = 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time'
+    & reg.exe add "$time\Config" /v MaxPosPhaseCorrection /t REG_DWORD /d 4294967295 /f | Out-Null
+    if ($LASTEXITCODE) { throw "reg returned $LASTEXITCODE" }
+    # The first try can come before the name lookup works: again after 1 minute, not 15.
+    & reg.exe add "$time\TimeProviders\NtpClient" /v ResolvePeerBackoffMinutes /t REG_DWORD /d 1 /f | Out-Null
+    & sc.exe triggerinfo w32time start/networkon | Out-Null
+    if ($LASTEXITCODE) { throw "sc returned $LASTEXITCODE" }
+    'fetched whenever a network comes up'
+}
 
 Step 'Grow C: to the end of the disk' {
     # The same for a microSD card and an eMMC module.
@@ -34,6 +66,15 @@ Step 'Grow C: to the end of the disk' {
 }
 
 Step 'Storage drivers of both disks start with the kernel' { & (Join-Path $tools 'NovaBootDrivers.ps1') }
+
+Step 'No drive letters for another system on the eMMC' {
+    $file = Join-Path $setup 'Nova-EmmcLetters.ps1'
+    $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument "-NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"$file`""
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 5)
+    Register-ScheduledTask -TaskName 'NovaEmmcLetters' -User 'SYSTEM' -RunLevel Highest -Settings $settings -Action $action -Force `
+        -Trigger (New-ScheduledTaskTrigger -AtStartup) | Out-Null
+    & $file
+}
 
 Step 'Boot menu' {
     # Windows setup drops the safe mode entry of deploy-nova.cmd (a second one
@@ -53,8 +94,8 @@ Step 'Visual C++ runtimes' {
     foreach ($exe in @(Get-ChildItem (Join-Path $tools 'Runtime') -Filter 'vc_redist*.exe' -ErrorAction SilentlyContinue)) {
         $sig = Get-AuthenticodeSignature -LiteralPath $exe.FullName
         if ($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch 'O=Microsoft Corporation') { "$($exe.Name): signature $($sig.Status); not run"; continue }
-        $p = Start-Process $exe.FullName -ArgumentList '/install', '/quiet', '/norestart' -Wait -PassThru
-        "$($exe.Name): exit $($p.ExitCode) (0 or 3010 is good, 1638 newer already there)"
+        $code = Invoke-Timed $exe.FullName '/install /quiet /norestart' 10
+        "$($exe.Name): exit $code (0 or 3010 is good, 1638 newer already there, empty: not finished in 10 minutes)"
     }
 }
 
@@ -88,16 +129,7 @@ Step 'Start menu pins' {
     "$($pins.Count) pins"
 }
 
-Step 'Desktop drivers at the first sign-in' {
-    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $setup 'Nova-FirstLogon.ps1')
-    $action = New-ScheduledTaskAction -Execute (Join-Path $PSHOME 'powershell.exe') -Argument $arg
-    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Hours 2)
-    Register-ScheduledTask -TaskName 'NovaFirstLogon' -TaskPath '\' -Action $action -Trigger (New-ScheduledTaskTrigger -AtLogOn) -Principal $principal -Settings $settings `
-        -Description 'Indiedroid Nova: installs the desktop drivers at the first sign-in, the GPU driver last, then removes itself.' -Force | Out-Null
-    'task NovaFirstLogon registered'
-}
-
+if ($failed.Remove($signIn)) { Step $signIn $signInTask }      # the early try failed: once more
 if ($failed.Count) { Say "First setup finished; failed: $($failed -join '; ')." } else { Say 'First setup finished; every step done.' }
 try { & (Join-Path $tools 'Copy-Logs.ps1') -Quiet } catch { Say "Logs not copied: $($_.Exception.Message)" }
 exit 0

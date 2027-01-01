@@ -106,7 +106,8 @@ def cmd_windows(a):
         run('wimlib-imagex', 'apply', wim, image['index'], ntfs, stdout=subprocess.DEVNULL)
         root_attributes(ntfs)
     (work / 'windows.json').write_text(json.dumps({
-        'name': image['name'], 'build': build, 'revision': image.get('service_pack_build', ''), 'bytes': size}) + '\n')
+        'name': image['name'], 'build': build, 'revision': image.get('service_pack_build', ''), 'bytes': size,
+        'language': image.get('default_language') or 'en-US'}) + '\n')
     say(f'Windows partition ready: {ntfs}')
 
 
@@ -123,6 +124,7 @@ def board_text(text):
     if name[0] in 'AEIO':
         text = re.sub(r'\ba (?=Nova [a-z])', 'an ', text)
     text = text.replace('INDIEDROID-NOVA', BOARD['computer']).replace('Indiedroid Nova', name)
+    text = text.replace('Nova-Windows*.img', BOARD['image'] + '-Windows*.img')
     text = re.sub(r'(<(?:Name|DisplayName|Username)>|\b[Aa]ccount )Nova\b', lambda m: m[1] + account, text)
     return re.sub(r'(?<![\w\\.\'-])(?<!Namespace )Nova(?= [A-Za-z])(?! -)', name, text)
 
@@ -238,7 +240,7 @@ def cmd_stage(a):
             f"Firmware: {a.firmware.name}, sha256 {sha256_file(a.firmware)}\r\n"
             f"Built: {time.strftime('%Y-%m-%d %H:%M:%S', built)} UTC\r\n"
             f"Kernel debugger: {'on' if a.kd else 'off'}\r\nDriver packages: "
-            + ', '.join(f"{p['name']} {p['version']}" for p in data['packages']) + '\r\n').encode('ascii')
+            + ', '.join(f"{p['name']} {p['version']}" for p in data['packages']) + '\r\n').encode('ascii', 'replace')
 
     # The NOVA volume (FAT32).
     nova = stage / 'nova'
@@ -265,8 +267,10 @@ def cmd_stage(a):
     put_tree(REPO / 'image/NovaTools', pay)
     put_ssh(pay / 'RemoteAccess', 'Nova', BOARD['name'] if BOARD else 'Indiedroid Nova', 'C:\\NovaTools\\Logs\\NovaSsh')
     put_tree(COMMON / 'setup', pay / 'Setup')
+    lang = info.get('language', 'en-US')
+    answers = {'@TIMEZONE@': a.timezone, '0409:00000409': '0409:00000409' if lang == 'en-US' else lang, '>en-US<': f'>{lang}<'}
     for f in sorted((REPO / 'image/setup').iterdir()):
-        put(f, pay / 'Setup' / f.name, {'@TIMEZONE@': a.timezone} if f.name == 'unattend.xml' else None)
+        put(f, pay / 'Setup' / f.name, answers if f.name == 'unattend.xml' else None)
     put_tune(pay / 'Tune')
     (pay / 'Setup/BuildTime.txt').write_bytes(time.strftime('%Y-%m-%dT%H:%M:%SZ\r\n', built).encode())
     (pay / 'Nova-Build.txt').write_bytes(note)
@@ -287,7 +291,7 @@ def cmd_stage(a):
     (pay / 'Setup/Certs.reg').write_bytes(certs_reg(certs))
     shutil.copytree(pk / 'licenses', pay / 'Licenses')
     shutil.copytree(pk / 'Vulkan', pay / 'Vulkan')
-    for program in ('RkControl', 'PinControl'):
+    for program in ('RkControl', 'PinControl', 'VideoEncoder'):
         shutil.copytree(pk / program, pay / program)
     shutil.copytree(pk / 'DxvkSwap', pay / 'DxvkSwap')
     shutil.copytree(pk / 'D3d12Games', pay / 'D3d12Games')
@@ -491,7 +495,7 @@ def cmd_card(a):
             n.truncate(ntfs_bytes)
             copy_extents(s.fileno(), n.fileno(), 0, ntfs_bytes, 0)
         tag = work / 'NOVAWINDOWS.TAG'
-        tag.write_bytes(f'{a.label}\r\n'.encode('ascii'))
+        tag.write_bytes(f'{a.label}\r\n'.encode('ascii', 'replace'))
         for name, path in (('NOVAWINDOWS.TAG', tag), ('NovaPayload.wim', a.payload)):
             run('ntfscp', ntfs, path, '/' + name)
             check_ntfs_file(ntfs, '/' + name, sha256_file(path))

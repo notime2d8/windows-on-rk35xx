@@ -1,11 +1,10 @@
 OpenSSH Server on the RG Vita Pro
 =================================
 
-OpenSSH Server is installed but turned OFF: the sshd service is disabled, no
-keys are set up, and the firewall does not let anyone in. Nothing listens on
-the network until you turn it on yourself.
+No SSH server is in this image unless it was built with --ssh-key. Nothing
+listens on the network until you turn it on yourself.
 
-Exception: an image built with a key already in this folder (vita_ed25519.pub)
+An image built with --ssh-key has the key in this folder (vita_ed25519.pub) and
 turns SSH on by itself at the first sign-in, for that key only.
 
 To turn it on with your own key (recommended; password login stays off):

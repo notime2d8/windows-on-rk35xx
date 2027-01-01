@@ -16,10 +16,8 @@ NovaBootDrivers.cmd    run it before you copy this Windows from microSD to
                        eMMC or back
 NovaSoundOutput.ps1    makes HDMI the default sound output, as the first sign-in does;
                        with -Name Headphones the headphone jack
-NovaInstallToEmmc.cmd  writes a Nova image file to the eMMC module, from a
-                       Windows that runs from the microSD card. Erases the eMMC
 Tune\NovaTune-Undo.cmd  puts back what the first sign-in turned off: suggestions,
-                       Widgets, telemetry, search indexing, printing, location
+                       Widgets, telemetry, search indexing, printing
                        and other background services. NovaTune.cmd turns them
                        off again. Windows Defender is not touched
 

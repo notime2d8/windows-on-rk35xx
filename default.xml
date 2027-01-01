@@ -24,16 +24,18 @@
   </project>
 
   <!-- Windows drivers and control panels of all boards. -->
-  <project name="notime2d8/woa-rockchip" path="woa-rockchip" revision="refs/tags/r1" groups="vita,nova" />
+  <project name="notime2d8/woa-rockchip" path="woa-rockchip" revision="refs/tags/r2" groups="vita,nova" />
 
-  <!-- RG Vita Pro: firmware, Mali-G52 graphics, RTL8852BE Wi-Fi. -->
-  <project name="notime2d8/edk2-rk3576" path="edk2-rk3576" revision="refs/tags/r1" groups="vita" sync-s="true" />
-  <project name="notime2d8/wddm-mali" path="wddm-mali-vita" revision="refs/tags/r1-rg-vita-pro" groups="vita" />
-  <project name="notime2d8/rtw89-win" path="rtw89-win-vita" revision="refs/tags/r1-rg-vita-pro" groups="vita" />
+  <!-- Graphics of both boards: kernel driver, Mesa and DXVK. -->
+  <project name="notime2d8/wddm-mali" path="wddm-mali" revision="refs/tags/r2" groups="vita,nova" />
 
-  <!-- Indiedroid Nova and ODROID-M2: firmware, Mali-G610 graphics, Direct3D 12, RTL8821CS Wi-Fi. -->
-  <project name="notime2d8/edk2-rk3588" path="edk2-rk3588" revision="refs/tags/r1" groups="nova,notdefault" sync-s="true" />
-  <project name="notime2d8/wddm-mali" path="wddm-mali-nova" revision="refs/tags/r1-indiedroid-nova" groups="nova,notdefault" />
-  <project name="notime2d8/rtw89-win" path="rtw89-win-nova" revision="refs/tags/r1-indiedroid-nova" groups="nova,notdefault" />
-  <project name="notime2d8/vkd3d-proton" path="vkd3d-proton" revision="refs/tags/r1" groups="nova,notdefault" sync-s="true" />
+  <!-- RG Vita Pro: firmware, RTL8852BE Wi-Fi. -->
+  <project name="notime2d8/edk2-rk3576" path="edk2-rk3576" revision="refs/tags/r2" groups="vita" sync-s="true" />
+  <project name="notime2d8/rtw89-win" path="rtw89-win-vita" revision="refs/tags/r2-rg-vita-pro" groups="vita" />
+
+  <!-- Indiedroid Nova and ODROID-M2: firmware, RTL8821CS Wi-Fi, Direct3D 12 for single games and as a driver. -->
+  <project name="notime2d8/edk2-rk3588" path="edk2-rk3588" revision="refs/tags/r2" groups="nova,notdefault" sync-s="true" />
+  <project name="notime2d8/rtw89-win" path="rtw89-win-nova" revision="refs/tags/r2-indiedroid-nova" groups="nova,notdefault" />
+  <project name="notime2d8/vkd3d-proton" path="vkd3d-proton" revision="refs/tags/r2-indiedroid-nova" groups="nova,notdefault" sync-s="true" />
+  <project name="notime2d8/vkd3d-proton" path="malid3d12" revision="refs/tags/r2-malid3d12" groups="nova,notdefault" sync-s="true" />
 </manifest>

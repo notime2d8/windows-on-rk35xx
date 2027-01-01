@@ -31,11 +31,11 @@ function Test-Microsoft([string]$path) {
     $s = Get-AuthenticodeSignature -LiteralPath $path
     return $s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -match '(^|, )O=Microsoft Corporation(,|$)'
 }
-# 0 done, 3010 done after a restart, 1638 a newer one is there. $null: not finished in time.
+# 0 done, 3010 done after a restart, 1638 and 5100 a newer one is there. $null: not finished in time.
 function Start-Setup([string]$exe, [string[]]$arguments, [int]$minutes) {
     $code = Invoke-Timed $exe ($arguments -join ' ') $minutes
     Say "   $(Split-Path $exe -Leaf): $(if ($null -eq $code) { "not finished after $minutes minutes" } else { "code $code" })"
-    return $code -in 0, 3010, 1638
+    return $code -in 0, 3010, 1638, 5100
 }
 try {
     if (Test-Path -LiteralPath (Join-Path $env:SystemDrive 'NovaTools\no-game-runtimes.txt')) {

@@ -6,9 +6,10 @@
  *
  * A Nova image written to two disks (microSD and eMMC) gives both the same
  * disk and partition GUIDs; Windows then takes one disk offline and boot
- * entries cannot tell them apart. This gives the disk and every partition but
- * the firmware's ("uboot") new GUIDs, and moves the backup table to the real
- * end of the disk so that C: can grow. Sector numbers, types and names stay.
+ * entries cannot tell them apart. One partition in common is enough, also the
+ * firmware's ("uboot"): Windows on the card then stops with 0x7B. This gives
+ * the disk and every partition new GUIDs, and moves the backup table to the
+ * real end of the disk so that C: can grow. Sector numbers, types and names stay.
  * A disk whose GUID is not the image's any more keeps the GUIDs it has.
  */
 typedef unsigned char u8;
@@ -97,11 +98,11 @@ static int gpt_renew(const gpt_disk *d, u8 *mbr, u8 *h, u8 *e, const char *image
 
     *renewed = guid_is(h + 56, image);
     if (!*renewed && g64(h + 32) == last && g64(h + 48) == last - 33) return 0;
-    for (u32 i = 0; *renewed && i < 5; i++) {   /* 0: the disk's own GUID */
+    for (u32 i = 0; *renewed && i < 6; i++) {   /* 0: the disk's own GUID */
         if (d->random(d->ctx, guid, 16)) return 11;
         guid[7] = (u8)((guid[7] & 0x0F) | 0x40);
         guid[8] = (u8)((guid[8] & 0x3F) | 0x80);
-        for (u32 k = 0; k < 16; k++) (i ? e + 128 * i + 16 : h + 56)[k] = guid[k];
+        for (u32 k = 0; k < 16; k++) (i ? e + 128 * (i - 1) + 16 : h + 56)[k] = guid[k];
     }
     p64(h + 48, last - 33);                     /* last usable sector */
     p32(h + 88, crc(e, GPT_ENTRIES));

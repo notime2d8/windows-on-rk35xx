@@ -20,8 +20,9 @@
 #   8. Vita defaults: power button, display timeout, touch keyboard, panel,
 #      OneDrive off (not uninstalled), and the VitaControl panel with its
 #      sign-in task.
-#   9. A one-time sign-in task that installs the Mali graphics driver and
-#      restarts Windows once (Mali stays out of Windows setup itself).
+# Before them: only administrators may change C:\VitaTools, and a one-time
+# sign-in task that installs the Mali graphics driver (Mali stays out of
+# Windows setup itself).
 #
 # Log: C:\VitaTools\Setup\FirstSetup.log
 $ErrorActionPreference = 'Stop'
@@ -64,6 +65,45 @@ function Run-Exe([string]$file, [string]$arguments, [int[]]$ok = @(0)) {
 }
 
 Say "First-start setup, running as $([Security.Principal.WindowsIdentity]::GetCurrent().Name)."
+$done = Join-Path $root 'FirstSetup.done'
+if ((Test-Path -LiteralPath $done) -and -not (Test-Path -LiteralPath (Join-Path $root 'Runtime'))) {
+    Say 'Every step was done already; nothing to repeat.'
+    exit 0
+}
+
+Step 'Only administrators change C:\VitaTools' {
+    # Folders in C:\ let every signed-in user write; tasks run scripts from this one with full rights.
+    & icacls.exe (Join-Path $env:SystemDrive 'VitaTools') /inheritance:r /grant:r '*S-1-5-18:(OI)(CI)F' '*S-1-5-32-544:(OI)(CI)F' '*S-1-5-32-545:(OI)(CI)RX' /q
+    if ($LASTEXITCODE) { throw "icacls returned $LASTEXITCODE" }
+}
+
+# Registered before the long steps, so that a first setup that is cut off still gets its drivers at the sign-in.
+$signIn = 'Mali graphics driver at first sign-in'
+$signInTask = {
+    $name = 'VitaFirstLogon'
+    $ps = Join-Path $PSHOME 'powershell.exe'
+    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $root 'Vita-FirstLogon.ps1')
+    $action = New-ScheduledTaskAction -Execute $ps -Argument $arg
+    $trigger = New-ScheduledTaskTrigger -AtLogOn
+    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
+    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
+    Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'RG Vita Pro: installs the Mali graphics driver once at the first sign-in, then removes itself.' -Force | Out-Null
+    "task $name registered"
+}
+Step $signIn $signInTask
+
+# After an empty battery the clock starts at the firmware's date. Windows alone corrects at most 15 hours,
+# and only once a week.
+Step 'Internet time' {
+    $time = 'HKLM\SYSTEM\CurrentControlSet\Services\W32Time'
+    & reg.exe add "$time\Config" /v MaxPosPhaseCorrection /t REG_DWORD /d 4294967295 /f | Out-Null
+    if ($LASTEXITCODE) { throw "reg returned $LASTEXITCODE" }
+    # The first try can come before the name lookup works: again after 1 minute, not 15.
+    & reg.exe add "$time\TimeProviders\NtpClient" /v ResolvePeerBackoffMinutes /t REG_DWORD /d 1 /f | Out-Null
+    & sc.exe triggerinfo w32time start/networkon | Out-Null
+    if ($LASTEXITCODE) { throw "sc returned $LASTEXITCODE" }
+    'fetched whenever a network comes up'
+}
 
 Step 'Grow C: to the whole card' {
     $part = Get-Partition -DriveLetter C
@@ -166,6 +206,13 @@ Step 'Graphics settings store' {
     "MALIKM_TILER_HEAP_MB = 8 for $($small -join ', ')"
 }
 
+Step 'SDL semaphores' {
+    # SDL's own ones sleep with WaitOnAddress, which can miss a wake-up on this processor: kernel ones instead
+    # (Dolphin, DuckStation, ARMSX2, DSperate, Azahar, Moonlight and any other SDL 2 or 3 program).
+    [Environment]::SetEnvironmentVariable('SDL_WINDOWS_FORCE_SEMAPHORE_KERNEL', '1', 'Machine')
+    'SDL_WINDOWS_FORCE_SEMAPHORE_KERNEL = 1 for every program'
+}
+
 AppStep 'PPSSPP' 'PPSSPP*.zip' { param($file)
     & (Join-Path $root 'Apps\Install-PPSSPP.ps1') -Zip $file.FullName
 }
@@ -202,6 +249,14 @@ Step 'OpenSSH Server (installed, turned off)' {
         if (-not $msi) { 'not in this image (built without --ssh-key); no SSH server'; return }
         Run-Exe 'msiexec.exe' ('/i "{0}" /qn /norestart /l*v "{1}"' -f $msi.FullName, (Join-Path $root 'OpenSSH-msi.log')) @(0, 3010)
     } else { 'already installed' }
+    # A sleeping Vita does not answer SSH. VIDEOCONLOCK is the lock screen's own timer, which powercfg /q hides.
+    foreach ($timer in 'standby', 'hibernate', 'monitor') {
+        & powercfg.exe /change "$timer-timeout-ac" 0; & powercfg.exe /change "$timer-timeout-dc" 0
+    }
+    & powercfg.exe /setacvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOCONLOCK 0
+    & powercfg.exe /setdcvalueindex SCHEME_CURRENT SUB_VIDEO VIDEOCONLOCK 0
+    & powercfg.exe /setactive SCHEME_CURRENT
+    'sleep and screen timers off'
     Stop-Service sshd -Force -ErrorAction SilentlyContinue
     Set-Service sshd -StartupType Disabled
     Get-NetFirewallRule -ErrorAction SilentlyContinue | Where-Object {
@@ -281,22 +336,14 @@ Step 'Start menu: VitaControl shortcut and pins' {
     "$($pins.Count) pins"
 }
 
-Step 'Mali graphics driver at first sign-in' {
-    $name = 'VitaFirstLogon'
-    $ps = Join-Path $PSHOME 'powershell.exe'
-    $arg = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}"' -f (Join-Path $root 'Vita-FirstLogon.ps1')
-    $action = New-ScheduledTaskAction -Execute $ps -Argument $arg
-    $trigger = New-ScheduledTaskTrigger -AtLogOn
-    $principal = New-ScheduledTaskPrincipal -UserId 'S-1-5-18' -LogonType ServiceAccount -RunLevel Highest
-    $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 30)
-    Register-ScheduledTask -TaskName $name -TaskPath '\' -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description 'RG Vita Pro: installs the Mali graphics driver once at the first sign-in, then removes itself.' -Force | Out-Null
-    "task $name registered"
-}
-
+if ($failed.Remove($signIn)) { Step $signIn $signInTask }      # the early try failed: once more
 if ($failed.Count) {
     Say "First-start setup finished with failed steps: $($failed -join '; '). Run C:\VitaTools\Setup\Run-FirstSetup.cmd as administrator to try them again."
 } else {
     Say 'First-start setup finished; every step done.'
-    Set-Content -Path (Join-Path $root 'FirstSetup.done') -Value (Get-Date -Format s) -Encoding ASCII
+    Set-Content -Path $done -Value (Get-Date -Format s) -Encoding ASCII
+    # The installers have done their work: 400 MB back on the card.
+    Get-ChildItem (Join-Path $root 'Apps') -File -ErrorAction SilentlyContinue | Where-Object { $_.Extension -ne '.ps1' } | Remove-Item -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $root 'Runtime') -Recurse -Force -ErrorAction SilentlyContinue
 }
 exit 0

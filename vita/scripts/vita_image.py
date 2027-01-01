@@ -133,6 +133,9 @@ def cmd_stage(a):
         say('SSH: the first sign-in turns on OpenSSH Server for this key (local subnet only).')
     if a.wifi_profile:
         put_wifi_profile(a.wifi_profile, stage / 'VitaTools/Setup/WiFi/profile.xml')
+    if a.keep_defender:
+        (stage / 'VitaKeepDefender.tag').write_bytes(b'build.sh --keep-defender\r\n')
+    say(f"Windows Defender: {'on' if a.keep_defender else 'off (--keep-defender leaves it on)'}.")
     (stage / 'VITAPE.TAG').write_bytes(TAGS['VITAPE.TAG'])
     if a.note:
         shutil.copyfile(a.note, stage / 'VitaPro-Build.txt')
@@ -338,6 +341,7 @@ def main():
     s.add_argument('--ssh-key', type=Path)
     s.add_argument('--ssh-msi', type=Path)
     s.add_argument('--wifi-profile', type=Path)
+    s.add_argument('--keep-defender', action='store_true')
     s.add_argument('--note', type=Path)
     ap = sub.add_parser('apps')
     ap.add_argument('--packages', type=Path, required=True)

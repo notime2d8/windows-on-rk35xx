@@ -108,14 +108,16 @@ function Set-Panel($control) {
 # Windows Update stays on Windows 11 23H2 (December 7, 2026). 24H2 and later
 # need ARMv8.1 and the RK3576's A72/A53 cores are ARMv8.0, so a feature update
 # would leave a card that does not start. Windows Update's own drivers are
-# kept out as well, so none of them replaces a Vita driver. Quality updates
-# and updates asked for by hand still work. To undo: delete the four values.
+# kept out as well, so none of them replaces a Vita driver. Windows 11 Home
+# 23H2 gets no more updates, so nothing is searched for by itself either; the
+# service stays, the Store needs it. To undo: delete the five values.
 function Set-UpdatePin($base, [string]$software) {
     $path = "$software\Policies\Microsoft\Windows\WindowsUpdate"
     Set-Value $base $path 'TargetReleaseVersion' 1
     Set-Value $base $path 'ProductVersion' 'Windows 11' 'String'
     Set-Value $base $path 'TargetReleaseVersionInfo' '23H2' 'String'
     Set-Value $base $path 'ExcludeWUDriversInQualityUpdate' 1
+    Set-Value $base "$path\AU" 'NoAutoUpdate' 1
 }
 # OneDrive off by default (December 2, 2026; the owner's card had it done by
 # C:\VitaTools\onedrive-off.ps1). Nothing is uninstalled: the policy keeps
@@ -328,8 +330,9 @@ try {
         # Defender, once per user: real-time checks of game discs and emulator
         # caches cost about a core in games. The game folders and the emulators'
         # own folders are left out, and scans run at low priority, 20% CPU.
-        # Real-time protection stays on for everything else.
-        if ((Read-Value $cu 'Software\VitaControl' 'DefenderApplied') -ne 1) {
+        # Only with build.sh --keep-defender: otherwise the image turns Defender off.
+        $defender = (Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Services\WinDefend' -ErrorAction SilentlyContinue).Start
+        if ($defender -ne 4 -and (Read-Value $cu 'Software\VitaControl' 'DefenderApplied') -ne 1) {
             try {
                 $paths = 'D:\Roms', 'D:\SteamLibrary', 'C:\Games\ARMSX2', (Join-Path $env:LOCALAPPDATA 'DuckStation'), (Join-Path $env:APPDATA 'Azahar'),
                     (Join-Path $env:APPDATA 'Dolphin Emulator'), (Join-Path $env:USERPROFILE 'Documents\Dolphin Emulator')

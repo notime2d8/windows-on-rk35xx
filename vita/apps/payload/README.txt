@@ -13,6 +13,12 @@ What this image sets up by itself
   and takes over the screen without a restart (the screen can blink for a
   moment).
 
+Account: Windows setup asks for your region and keyboard only. It makes a
+local administrator account named "Vita" with no password and signs in by
+itself; no Microsoft account is needed. To set a password: Settings >
+Accounts > Sign-in options > Password. A Microsoft account can be added
+later under Settings > Accounts.
+
 VitaControl (HOME button)
 - Quick settings, controller, display, performance, Graphics (per-game
   graphics options; Experimental options can make a game slower or draw
@@ -42,24 +48,35 @@ DisableFileSyncNGSC = 1). To use it, delete that value, then run
 C:\Windows\SysWOW64\OneDriveSetup.exe.
 
 Windows Update is held at Windows 11 23H2: version 24H2 and later do not
-start on this processor. Monthly updates still install. Windows Update also
-does not replace the Vita's drivers. The values are under
+start on this processor, and Microsoft no longer updates 23H2 Home. Automatic
+updates are therefore off; the Store still works. Windows Update also does not
+replace the Vita's drivers. The values are under
 HKLM\SOFTWARE\Policies\Microsoft\Windows\WindowsUpdate.
 
 The WINPE partition (the installer) has no drive letter in Windows, so it
 does not show as a drive. Disk Management can give it one if needed.
 
+Windows Defender (virus protection) is off, because it slows games down: nothing
+checks downloads or USB drives for viruses. The firewall is on. For an image
+with Defender on, build it with --keep-defender.
+
 Lighter Windows: at the first sign-in the image turns off background
 services, scheduled tasks and suggestions that only cost the SD card, memory
-or processor here: the file indexer, Superfetch, telemetry, maps,
-location, printing (Print Spooler), fingerprint and face sign-in, the
-scheduled defragmentation and Defender's scheduled scans (Defender itself
-stays on), Widgets, Chat, Copilot, background apps and Start suggestions.
-Windows Update, Wi-Fi, Bluetooth, sound, the Store and the Xbox services are
-not touched. The list and what each one is are in
+or processor here: the file indexer, telemetry, maps,
+printing (Print Spooler), fingerprint and face sign-in, the
+scheduled defragmentation, Widgets, Chat, Copilot, background apps and Start suggestions.
+Wi-Fi, Bluetooth, sound, the Store and the Xbox services are not touched. The
+list and what each one is are in
 C:\VitaTools\Tune\VitaTune.ps1. To get everything back (for example to
 print), run C:\VitaTools\Tune\Undo-VitaTune.cmd and restart;
 Apply-VitaTune.cmd turns the trim on again.
+Location is switched on at the same time: with it off, Windows shows no
+Wi-Fi network but the one in use. Settings > Privacy & security > Location
+turns it off again.
 
-Remote access: OpenSSH Server is installed but off. See
+Bluetooth starts switched off, to save battery. Turn it on in Settings >
+Bluetooth & devices when you need it; it then stays on.
+
+Remote access: no SSH server is in this image unless it was built with
+--ssh-key. See
 C:\VitaTools\RemoteAccess\README-SSH.txt.

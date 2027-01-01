@@ -21,7 +21,7 @@ with its own firmware and drivers. **It has not been started on a board yet.**
 
 ## Build
 
-On a Debian or Ubuntu PC with 40 GB free:
+On a PC with Ubuntu 24.04 or Debian 12 (or newer) and 65 GB free:
 
 ```bash
 sudo apt install git python3 curl xz-utils p7zip-full wimtools mtools fdisk gdisk ntfs-3g dosfstools
@@ -51,12 +51,23 @@ Only that board's files are downloaded. The image is in `out/<board>`. Your boar
 | | RG Vita Pro | Indiedroid Nova |
 | --- | --- | --- |
 | Screens | built-in, HDMI, USB-C | HDMI, USB-C |
-| Graphics | Direct3D 11, OpenGL 3.3, Vulkan 1.4 | the same, and Direct3D 12 (no game tried) |
-| Hardware video | yes | yes |
+| Direct3D | 8 to 11 | 8 to 12 (12 not in 32-bit programs; no game tried) |
+| OpenGL | 3.3 | 4.6, in 32-bit programs 3.3 |
+| Vulkan, OpenCL | 1.4, yes | 1.4, yes |
+| Hardware video | H.264, HEVC, VP9, AV1* | the same, and encoding |
 | Sound | speakers, headphones | HDMI, USB-C, headset |
 | Network | Wi-Fi | Ethernet, Wi-Fi |
-| Controls | gamepad, touch, motion | - |
-| Untested | | WPA3, Bluetooth pairing, eMMC, sleep |
+| Controls | gamepad, touch, motion | 40-pin header |
+| NPU | - | yes |
+| Processor | 1.8 GHz | about 2.1 GHz big, 1.7 GHz small cores |
+| GPU | 700 MHz, up to 900 | 900 MHz, up to 1000 |
+| eMMC in the control panel | backup | backup, restore, Windows install |
+| Untested | | WPA3, Bluetooth pairing, sleep |
+
+*AV1 needs Microsoft's free extension.
+
+32-bit and x64 programs run emulated, but our graphics drivers run as native ARM
+code inside them.
 
 ## Source
 
@@ -66,8 +77,8 @@ The ODROID-M2's is the Nova's.
 | --- | --- | --- |
 | Firmware | [edk2-rk3576](https://github.com/notime2d8/edk2-rk3576) | [edk2-rk3588](https://github.com/notime2d8/edk2-rk3588) |
 | Drivers, control panels | [woa-rockchip](https://github.com/notime2d8/woa-rockchip) | the same |
-| Graphics, Mesa, DXVK | [wddm-mali `rg-vita-pro`](https://github.com/notime2d8/wddm-mali/tree/rg-vita-pro) | [wddm-mali `indiedroid-nova`](https://github.com/notime2d8/wddm-mali/tree/indiedroid-nova) |
-| Direct3D 12 | - | [vkd3d-proton](https://github.com/notime2d8/vkd3d-proton) |
+| Graphics, Mesa, DXVK | [wddm-mali](https://github.com/notime2d8/wddm-mali) | the same |
+| Direct3D 12 | - | [driver](https://github.com/notime2d8/vkd3d-proton/tree/malid3d12), [for single games](https://github.com/notime2d8/vkd3d-proton) |
 | Wi-Fi | [rtw89-win `rg-vita-pro`](https://github.com/notime2d8/rtw89-win/tree/rg-vita-pro) | [rtw89-win `indiedroid-nova`](https://github.com/notime2d8/rtw89-win/tree/indiedroid-nova) |
 | NPU | [woa-rockchip-npu](https://github.com/gahingwoo/woa-rockchip-npu) `7c5aca4` | the same |
 

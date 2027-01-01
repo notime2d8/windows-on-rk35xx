@@ -101,6 +101,8 @@ if not exist "%TOOLS%\Logs\" mkdir "%TOOLS%\Logs" >> "%LOG%" 2>&1
 call :drivers || goto :fail
 
 call :say "Step 3 of 5: Windows settings and driver certificates."
+rem Windows' recovery system (0.8 GB) has no driver for the disk here, and recovery is off.
+if exist W:\Windows\System32\Recovery\winre.wim del /f /a W:\Windows\System32\Recovery\winre.wim >> "%LOG%" 2>&1
 call :system || goto :fail
 call :software || goto :fail
 call :defaultuser
@@ -113,7 +115,7 @@ copy /y "%TOOLS%\Setup\SetupComplete.cmd" W:\Windows\Setup\Scripts\SetupComplete
 > "%MEDIA%\NovaStaged.tag" echo Steps 1-4 done %DATE% %TIME%
 
 :bootfiles
-call :say "Step 5 of 5: Windows boot files."
+call :say "Step 5 of 5: Windows boot files. Do not switch off now (a few seconds)."
 rem WinPE starts from the same EFI partition. Its BCD steps aside, so bcdboot
 rem writes a new one; if anything fails it goes back (:fail).
 set "BCD=S:\EFI\Microsoft\Boot\BCD"
@@ -177,7 +179,8 @@ rem Windows' own tools can unpack them that way, so not on the PC.
 :unpack
 call :say "Unpacking Windows in compact form (10 to 45 minutes; the percentage shows it is working)."
 dism /English /ScratchDir:%SCRATCH% /LogPath:"%LOGS%\dism-apply.log" /Apply-Image /ImageFile:W:\install.wim /Index:1 /ApplyDir:W:\ /Compact
-if errorlevel 1 (
+rem DISM's errors can be negative, so not "if errorlevel 1".
+if not "%errorlevel%"=="0" (
     call :say "Windows was not unpacked (result !errorlevel!). See NovaLogs\dism-apply.log."
     exit /b 1
 )
@@ -215,12 +218,13 @@ exit /b 0
 
 :onedriver
 dism /English /ScratchDir:%SCRATCH% /LogPath:"%DISMLOG%" /Image:W:\ /Add-Driver /Driver:"%SET%\%~1" /Recurse /ForceUnsigned >> "%LOG%" 2>&1
-if not errorlevel 1 (
+rem Driver errors are negative, so not "if errorlevel 1".
+if "%errorlevel%"=="0" (
     call :say "    %~1: added"
     exit /b 0
 )
 W:\Windows\System32\Dism.exe /English /ScratchDir:%SCRATCH% /LogPath:"%DISMLOG%" /Image:W:\ /Add-Driver /Driver:"%SET%\%~1" /Recurse /ForceUnsigned >> "%LOG%" 2>&1
-if not errorlevel 1 (
+if "%errorlevel%"=="0" (
     call :say "    %~1: added with the new Windows' DISM"
     exit /b 0
 )
@@ -275,6 +279,11 @@ reg add "%SYS%\Control\CrashControl" /v AutoReboot /t REG_DWORD /d 1 /f >> "%LOG
 reg add "%SYS%\Control\CrashControl" /v CrashDumpEnabled /t REG_DWORD /d 7 /f >> "%LOG%" 2>&1
 reg add "%SYS%\Control\CrashControl" /v AlwaysKeepMemoryDump /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 reg add "%SYS%\Control\CrashControl" /v DisplayParameters /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
+rem No full reports of a running Windows: one writes 1.2 GB to the card and holds everything up for a minute.
+reg add "%SYS%\Control\CrashControl\FullLiveKernelReports" /v FullLiveReportsMax /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+rem Drivers stay in memory (85 MB, most of it is there anyway): a restart with full memory hung when Windows needed a
+rem piece of one after the card was off.
+reg add "%SYS%\Control\Session Manager\Memory Management" /v DisablePagingExecutive /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 rem No automatic device encryption.
 reg add "%SYS%\Control\BitLocker" /v PreventDeviceEncryption /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || goto :systemfail
 rem Smart App Control off. A new Windows starts it in evaluation mode (2), from
@@ -306,11 +315,19 @@ if exist "%TOOLS%\Setup\Certs.reg" (
 reg add %SW%\Microsoft\Windows\CurrentVersion\OOBE /v BypassNRO /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 rem Reserved storage off (about 5 GB more free); only works before the first start.
 reg add %SW%\Microsoft\Windows\CurrentVersion\ReserveManager /v ShippedWithReserves /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
+rem Windows' start plan (ReadyBoot, part 0x20 of SysMain) reads 900 MB ahead and keeps the card busy; and SysMain would
+rem move the start-up files together on the card, 5 GB of writes for nothing. Its memory compression stays.
+reg add "%SW%\Microsoft\Windows NT\CurrentVersion\Superfetch" /v AdminDisable /t REG_DWORD /d 0x20 /f >> "%LOG%" 2>&1
+reg add %SW%\Microsoft\Windows\CurrentVersion\OptimalLayout /v EnableAutoLayout /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
 reg add %SW%\Policies\Microsoft\Windows\OneDrive /v DisableFileSyncNGSC /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
 reg add %SW%\Policies\Microsoft\Windows\CloudContent /v DisableCloudOptimizedContent /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1
+rem Not downloaded again after setup: Outlook, Dev Home and Teams (TFLUpdate).
+for %%u in (OutlookUpdate DevHomeUpdate TFLUpdate) do reg delete %SW%\Microsoft\WindowsUpdate\Orchestrator\UScheduler_Oobe\%%u /f >> "%LOG%" 2>&1
 rem Windows Update does not replace the test drivers.
 reg add %SW%\Policies\Microsoft\Windows\WindowsUpdate /v ExcludeWUDriversInQualityUpdate /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || set "SWRC=1"
 reg add %SW%\Microsoft\Windows\CurrentVersion\DriverSearching /v SearchOrderConfig /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1 || set "SWRC=1"
+rem Windows only updates when the user asks for it (Settings, Check for updates).
+reg add %SW%\Policies\Microsoft\Windows\WindowsUpdate\AU /v NoAutoUpdate /t REG_DWORD /d 1 /f >> "%LOG%" 2>&1 || set "SWRC=1"
 rem Screen off and sleep: never (a test board must not look dead; sleep is untested).
 for %%g in (3c0bc021-c8a8-4e07-a973-6b14cbcb2b7e 29f6c1db-86da-48c5-9fdb-f2b67b1f44da) do (
     for %%v in (ACSettingIndex DCSettingIndex) do reg add "%SW%\Policies\Microsoft\Power\PowerSettings\%%g" /v %%v /t REG_DWORD /d 0 /f >> "%LOG%" 2>&1
